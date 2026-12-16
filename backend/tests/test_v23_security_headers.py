@@ -18,3 +18,11 @@ def test_csp_allows_the_inline_theme_bootstrap_without_unsafe_eval(client):
     assert f"script-src 'self' '{CSP_HASH}'" in csp
     assert "'unsafe-eval'" not in csp
     assert "object-src 'none'" in csp
+
+
+def test_cross_origin_opener_policy_is_only_sent_for_trustworthy_origins(client):
+    response = client.get("/api/health")
+    assert "cross-origin-opener-policy" not in response.headers
+
+    response = client.get("/api/health", headers={"X-Forwarded-Proto": "https"})
+    assert response.headers["cross-origin-opener-policy"] == "same-origin"

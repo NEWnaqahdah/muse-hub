@@ -40,6 +40,7 @@
 - 军团 `control-overview` 五个 section 使用独立 gateway slot，不再被同一把 `fleet` 锁串成 23.88s；`/muse/connectors` 去掉 consent/icon_url 等超大字段（451KB → 76KB），列表首屏不再被 281 条原始数据拖慢。
 - UX 审计收尾：全池成员都在失败冷却时返回恢复秒数与健康巡检提示，不再静默清空冷却；云端浏览器并发上限提示点名占用窗口的成员并给出关闭建议。
 - 成员目录桌面端恢复「更多」菜单（与移动端更多入口对齐）：额度总览、邀请码中心、全军团档案、记忆联搜、全军团作品墙、军团邮箱、角色模板库、系统设置重新可达。
+- 跨源隔离响应头 `Cross-Origin-Opener-Policy` 只在 HTTPS / localhost 等可信来源下发，避免 HTTP IP 访问时浏览器控制台持续报 ignored 警告。
 
 ### 文档与工程
 - README 首屏精简（279 → 51 行），完整正文移到 `docs/guide/features.md`；52 篇内部计划/审计稿归档到 `docs/internal/`。

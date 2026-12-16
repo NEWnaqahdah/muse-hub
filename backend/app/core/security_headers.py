@@ -30,6 +30,18 @@ SECURITY_HEADERS = {
 }
 
 
+def _is_trustworthy_origin(scope: Scope) -> bool:
+    """COOP is ignored by browsers on non-HTTPS, non-localhost origins."""
+    if scope.get("scheme") == "https":
+        return True
+    headers = {key.lower(): value for key, value in scope.get("headers", [])}
+    forwarded_proto = headers.get(b"x-forwarded-proto", b"").split(b",")[0].strip().lower()
+    if forwarded_proto == b"https":
+        return True
+    hostname = headers.get(b"host", b"").decode("latin1").rsplit(":", 1)[0].lower()
+    return hostname in {"localhost", "127.0.0.1", "[::1]"}
+
+
 class SecurityHeadersMiddleware:
     """Attach the security headers to HTTP responses without touching bodies."""
 
@@ -46,6 +58,8 @@ class SecurityHeadersMiddleware:
                 headers = list(message.get("headers") or [])
                 existing = {name.lower() for name, _ in headers}
                 for name, value in SECURITY_HEADERS.items():
+                    if name == "Cross-Origin-Opener-Policy" and not _is_trustworthy_origin(scope):
+                        continue
                     if name.lower().encode() not in existing:
                         headers.append((name.lower().encode(), value.encode()))
                 message["headers"] = headers
