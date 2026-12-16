@@ -112,6 +112,17 @@ def _task_status_map(db: Session, messages: list[Message]) -> dict[int, str]:
     return {int(task_id): str(status) for task_id, status in rows}
 
 
+def _read_marker(db: Session, channel_id: int, agent_id: int) -> int:
+    """Return the effective read cursor: max(last_read_message_id, last_self_message_id)."""
+    last_self = db.scalar(select(func.max(Message.id)).where(
+        Message.channel_id == channel_id, Message.sender_type == "agent", Message.sender_id == agent_id
+    ))
+    last_read = db.scalar(select(ChannelMember.last_read_message_id).where(
+        ChannelMember.channel_id == channel_id, ChannelMember.agent_id == agent_id
+    ))
+    return max(int(last_self or 0), int(last_read or 0))
+
+
 def _message_payload(db: Session, channel: Channel, agent_id: int, limit: int) -> dict:
     """Serialize a recent message window with secret receipts always filtered out."""
     rows = list(db.scalars(
@@ -124,21 +135,20 @@ def _message_payload(db: Session, channel: Channel, agent_id: int, limit: int) -
     return {
         "channel_id": channel.id, "channel_name": channel.name,
         "channel_type": channel.channel_type, "has_more": len(rows) >= limit,
+        "cursor": _read_marker(db, channel.id, agent_id),
         "messages": [_message_row(m, agent_id, statuses.get(m.task_id)) for m in rows],
     }
 
 def _channel_unread_count(db: Session, channel: Channel, agent: Agent) -> int:
-    """Count messages after this agent's last speech, excluding system/secret noise."""
-    last_self = db.scalar(select(func.max(Message.id)).where(
-        Message.channel_id == channel.id, Message.sender_type == "agent", Message.sender_id == agent.id
-    ))
+    """Count messages after the effective read marker, excluding system/secret noise."""
+    marker = _read_marker(db, channel.id, agent.id)
     conditions = [
         Message.channel_id == channel.id,
         Message.sender_type != "system",
         Message.msg_type != "secret_receipt",
     ]
-    if last_self is not None:
-        conditions.append(Message.id > last_self)
+    if marker > 0:
+        conditions.append(Message.id > marker)
     total = db.scalar(select(func.count()).select_from(Message).where(*conditions))
     return min(int(total or 0), 99)
 
@@ -248,6 +258,14 @@ def sync_local_pull_cache(db: Session, agent: Agent, channel_id: int) -> dict:
             "dm.json": _dm_payload(db, agent, 15),
             "tasks.json": _tasks_payload(db, channel.id),
         }
+        other_channels = list(db.scalars(
+            select(Channel).join(ChannelMember, ChannelMember.channel_id == Channel.id)
+            .where(ChannelMember.agent_id == agent.id, Channel.id != channel_id, Channel.channel_type == "group")
+            .order_by(Channel.id.asc()).limit(5)
+        ).all())
+        for ch in other_channels:
+            payloads[f"channel_{ch.id}.json"] = _message_payload(db, ch, agent.id, 30)
+            payloads[f"memory_{ch.id}.json"] = agent_memory_service.channel_memory_snapshot(db, agent, ch.id)
         for name, payload in payloads.items():
             try:
                 muse_direct_client.upload_workspace_bytes(
@@ -352,12 +370,18 @@ def _unread_increment(payload):
     if not isinstance(payload, dict) or not isinstance(payload.get("messages"), list):
         return payload
     rows = [row for row in payload["messages"] if isinstance(row, dict)]
-    last_self = -1
-    for index, row in enumerate(rows):
+    cursor = int(payload.get("cursor") or 0)
+    last_self_id = 0
+    for row in rows:
         if row.get("sender_role") == "self":
-            last_self = index
+            last_self_id = max(last_self_id, int(row.get("id") or 0))
+    marker = max(cursor, last_self_id)
     result = dict(payload)
-    result["messages"] = [row for row in rows[last_self + 1:] if row.get("sender_role") != "system"]
+    result["cursor"] = marker
+    result["messages"] = [
+        row for row in rows
+        if int(row.get("id") or 0) > marker and row.get("sender_role") != "system"
+    ]
     return result
 
 
@@ -441,7 +465,17 @@ def cmd_memory(args):
     try:
         return request("GET", "/api/agent-bridge/channels/%d/memory" % args.channel_id)
     except OfflineError:
-        return read_cache("memory_%d.json" % args.channel_id)
+        try:
+            return read_cache("memory_%d.json" % args.channel_id)
+        except OSError:
+            return {
+                "channel_id": args.channel_id,
+                "summary": None,
+                "items": [],
+                "cursor": 0,
+                "unread_count": 0,
+                "offline": True,
+            }
 
 
 def cmd_memory_add(args):

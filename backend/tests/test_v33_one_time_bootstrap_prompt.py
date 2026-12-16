@@ -121,3 +121,37 @@ def test_hubctl_offline_memory_and_seen_fallback(tmp_path):
     r_seen = subprocess.run([sys.executable, str(hub_dir / "hubctl.py"), "seen", "7", "--to", "27"], capture_output=True, text=True, timeout=5)
     assert r_seen.returncode == 0, r_seen.stderr
     assert json.loads(r_seen.stdout)["offline"] is True
+
+
+def test_hubctl_missing_memory_cache_returns_empty_and_unread_respects_cursor(tmp_path):
+    import json, subprocess, sys
+    from app.services import hubctl_service
+
+    hub_dir = tmp_path / ".hub"
+    cache_dir = hub_dir / "cache"
+    cache_dir.mkdir(parents=True)
+    (hub_dir / "hubctl.py").write_text(hubctl_service.render_hubctl_script(), encoding="utf-8")
+    (hub_dir / "config.json").write_text(
+        json.dumps({"hub_url": "http://192.168.0.80:8910", "token": "t", "timeout": 15, "public_hub": False}),
+        encoding="utf-8",
+    )
+    (cache_dir / "channel_7.json").write_text(
+        json.dumps({
+            "channel_id": 7,
+            "cursor": 33,
+            "messages": [
+                {"id": 32, "sender_role": "owner", "content": "旧消息"},
+                {"id": 33, "sender_role": "self", "content": "已回复"},
+            ],
+        }),
+        encoding="utf-8",
+    )
+
+    r_mem = subprocess.run([sys.executable, str(hub_dir / "hubctl.py"), "memory", "99"], capture_output=True, text=True, timeout=5)
+    assert r_mem.returncode == 0, r_mem.stderr
+    mem_data = json.loads(r_mem.stdout)
+    assert mem_data["items"] == [] and mem_data["cursor"] == 0
+
+    r_unr = subprocess.run([sys.executable, str(hub_dir / "hubctl.py"), "unread", "7"], capture_output=True, text=True, timeout=5)
+    assert r_unr.returncode == 0, r_unr.stderr
+    assert json.loads(r_unr.stdout)["messages"] == []
