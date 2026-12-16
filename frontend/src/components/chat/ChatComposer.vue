@@ -44,6 +44,7 @@ const canSend = computed(() => !!props.channel && !uploading.value && !sendingCu
 const attachmentsByChannel = ref<Record<number, MessageAttachment[]>>({})
 const pendingAttachments = computed<MessageAttachment[]>({ get: () => (props.channel ? attachmentsByChannel.value[props.channel.id] ?? [] : []), set: (value) => { if (props.channel) attachmentsByChannel.value[props.channel.id] = value } })
 const inputRef = ref<HTMLTextAreaElement | null>(null)
+const mentionListRef = ref<HTMLElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const toolbarRef = ref<InstanceType<typeof ComposerToolbar> | null>(null)
 const dictation = ref<{ state: 'idle' | 'requesting' | 'recording' | 'uploading'; seconds: number }>({ state: 'idle', seconds: 0 })
@@ -71,7 +72,6 @@ const mentionCandidates = computed(() => {
   ]
   return candidates
     .filter((member) => member.handle.toLowerCase().includes(query) || member.display_name.toLowerCase().includes(query))
-    .slice(0, 8)
 })
 const slashMatch = computed(() => {
   const matched = draft.value.match(/^\/([a-z]*)$/i)
@@ -87,6 +87,13 @@ watch(draft, (value) => {
   mentionIndex.value = 0
   slashIndex.value = 0
   nextTick(resizeInput)
+})
+watch(mentionIndex, (idx) => {
+  if (!mentionOpen.value) return
+  nextTick(() => {
+    const items = mentionListRef.value?.querySelectorAll<HTMLButtonElement>('button')
+    items?.[idx]?.scrollIntoView({ block: 'nearest' })
+  })
 })
 watch(() => props.channel?.id, () => {
   toolSheetOpen.value = false
@@ -264,12 +271,17 @@ defineExpose({ insertText, setQuote, uploadFiles })
   <div class="px-3 sm:px-6 pt-1 pb-[max(12px,env(safe-area-inset-bottom))] sm:pb-5 bg-white shrink-0 relative">
     <div class="w-full max-w-[780px] mx-auto relative">
       <div v-if="mentionOpen" class="absolute bottom-full mb-2 left-0 right-0 sm:right-auto sm:w-64 rounded-2xl bg-white/95 backdrop-blur border border-[#E4E4E8] shadow-[0_10px_30px_rgba(0,0,0,0.08)] p-1 z-30 text-xs animate-popover">
-        <div class="px-2.5 py-1.5 text-[11px] font-medium text-[#8A8A93]">选择要提及的成员</div>
-        <button v-for="(member, idx) in mentionCandidates" :key="member.handle" type="button" class="w-full px-2.5 py-2 rounded-xl pressable flex items-center gap-2 text-left" :class="idx === mentionIndex ? 'bg-[#F1F1F3]' : 'hover:bg-[#F7F7F8]'" @mouseenter="mentionIndex = idx" @click="chooseMention(member)">
-          <span class="w-5 h-5 rounded-full bg-[#18181B] text-white text-[10px] flex items-center justify-center shrink-0">{{ member.handle.slice(0, 2).toUpperCase() }}</span>
-          <span class="font-medium text-[#111113] truncate">@{{ member.handle }}</span>
-          <span class="ml-auto text-[10px] text-[#8A8A93] truncate max-w-[80px]">{{ member.display_name }}</span>
-        </button>
+        <div class="px-2.5 py-1.5 text-[11px] font-medium text-[#8A8A93] flex items-center justify-between">
+          <span>选择要提及的成员</span>
+          <span v-if="mentionCandidates.length" class="text-[10px] opacity-80">{{ mentionCandidates.length }}</span>
+        </div>
+        <div ref="mentionListRef" class="max-h-64 overflow-y-auto feishu-scroll space-y-0.5 pr-0.5">
+          <button v-for="(member, idx) in mentionCandidates" :key="member.handle" type="button" class="w-full px-2.5 py-2 rounded-xl pressable flex items-center gap-2 text-left" :class="idx === mentionIndex ? 'bg-[#F1F1F3]' : 'hover:bg-[#F7F7F8]'" @mouseenter="mentionIndex = idx" @click="chooseMention(member)">
+            <span class="w-5 h-5 rounded-full bg-[#18181B] text-white text-[10px] flex items-center justify-center shrink-0">{{ member.handle.slice(0, 2).toUpperCase() }}</span>
+            <span class="font-medium text-[#111113] truncate">@{{ member.handle }}</span>
+            <span class="ml-auto text-[10px] text-[#8A8A93] truncate max-w-[80px]">{{ member.display_name }}</span>
+          </button>
+        </div>
         <div v-if="!mentionCandidates.length" class="px-2.5 py-2 text-[11px] text-[#8A8A93]">没有匹配的成员，继续输入可精确筛选</div>
       </div>
 

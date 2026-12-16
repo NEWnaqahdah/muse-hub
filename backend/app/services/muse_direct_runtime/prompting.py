@@ -264,7 +264,14 @@ def _build_prompt(
             return str(trigger.content if trigger is not None else "")[:20000]
         base = _synced_group_prompt(agent, trigger, context or {})
         blocks = [base]
-        if not settings.context_pull_enabled:
+        if settings.context_pull_enabled:
+            unread = _unread_peer_count(context or {}, agent.id, trigger.id if trigger else None)
+            if unread > 0:
+                channel_id = (context or {}).get("channel_id") or getattr(trigger, "channel_id", None) or 0
+                blocks.append(
+                    f"（期间有 {unread} 条队友未读，按需执行：python your_files/.hub/hubctl.py unread {channel_id}）"
+                )
+        else:
             missed = _delta_peer_messages(context or {}, agent.id, trigger.id if trigger else None)
             if missed:
                 chat_lines = [f"{m.get('sender_name')}: {str(m.get('content'))[:180]}" for m in missed]

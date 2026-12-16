@@ -155,3 +155,28 @@ def test_hubctl_missing_memory_cache_returns_empty_and_unread_respects_cursor(tm
     r_unr = subprocess.run([sys.executable, str(hub_dir / "hubctl.py"), "unread", "7"], capture_output=True, text=True, timeout=5)
     assert r_unr.returncode == 0, r_unr.stderr
     assert json.loads(r_unr.stdout)["messages"] == []
+
+
+def test_group_prompt_bootstrapped_adds_one_line_unread_hint_only_when_peers_spoke(monkeypatch):
+    monkeypatch.setattr(settings, "context_pull_enabled", True)
+    agent = _agent()
+    ctx_with_unread = {
+        "channel_id": 7,
+        "channel_name": "研发群",
+        "channel_type": "group",
+        "tier1": [],
+        "tier2": [],
+        "tier3": [
+            {"id": 1, "sender_type": "agent", "sender_id": 1, "sender_name": "Alice", "msg_type": "text", "content": "旧发言"},
+            {"id": 2, "sender_type": "agent", "sender_id": 2, "sender_name": "Bob", "msg_type": "text", "content": "方案已改"},
+            {"id": 3, "sender_type": "human", "sender_id": 0, "sender_name": "主人", "msg_type": "text", "content": "你怎么看"},
+        ],
+    }
+    prompt = prompting._build_prompt(
+        agent, SimpleNamespace(id=None), _trigger("你怎么看", msg_id=3, channel_id=7), ctx_with_unread, bootstrapped=True
+    )
+    assert prompt.startswith("[研发群·7] 主人：你怎么看")
+    assert "期间有 1 条队友未读" in prompt
+    assert "hubctl.py unread 7" in prompt
+    assert "团队协作与系统守则" not in prompt
+    assert "你的专属职责" not in prompt
