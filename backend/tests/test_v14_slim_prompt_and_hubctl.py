@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.core.config import settings
 from app.services import hubctl_service, workspace_service
 from app.services.muse_direct_runner import DEFAULT_TEAM_RULES
 from app.services.muse_direct_runtime import prompting
@@ -41,7 +42,8 @@ def _trigger_msg(content="在吗", msg_id=99):
     return _msg(msg_id, 0, "主人", content, "human")
 
 
-def test_synced_group_prompt_includes_compact_context():
+def test_synced_group_prompt_includes_compact_context(monkeypatch):
+    monkeypatch.setattr(settings, "context_pull_enabled", False)
     agent = _agent()
     old = [_msg(i, 2, "队友", f"旧消息{i}") for i in range(1, 6)]
     old.append(_msg(6, 2, "队友", "📋 任务 #4：给我生成个美女视频"))
@@ -60,7 +62,8 @@ def test_synced_group_prompt_includes_compact_context():
     assert prompt.startswith("[研发群·7] 主人：在吗")
 
 
-def test_synced_group_prompt_recent_window_keeps_messages_before_self():
+def test_synced_group_prompt_recent_window_keeps_messages_before_self(monkeypatch):
+    monkeypatch.setattr(settings, "context_pull_enabled", False)
     agent = _agent()
     context = {
         "channel_id": 7, "channel_name": "研发群", "channel_type": "group",
@@ -78,7 +81,8 @@ def test_synced_group_prompt_recent_window_keeps_messages_before_self():
     assert "旧答复" in prompt
 
 
-def test_synced_group_prompt_is_single_natural_line():
+def test_synced_group_prompt_is_single_natural_line(monkeypatch):
+    monkeypatch.setattr(settings, "context_pull_enabled", False)
     agent = _agent()
     trigger = _trigger("在吗")
     context = {

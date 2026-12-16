@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     cors_origins: str = "*"
 
     context_window_messages: int = Field(default=20, ge=2, le=100)
-    context_pull_enabled: bool = False
+    context_pull_enabled: bool = True
     quota_refresh_interval_seconds: float = Field(default=300.0, ge=30.0, le=3600.0)
     quota_stale_seconds: float = Field(default=900.0, ge=60.0, le=86400.0)
     enable_quota_refresh: bool = True

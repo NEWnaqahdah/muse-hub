@@ -1,5 +1,8 @@
 # 28 · Synced 群聊上下文连续性修复
 
+> 更新（2026-12-16）：synced 群聊默认改用「上下文按需拉取」
+> （`CONTEXT_PULL_ENABLED=true`），本文的最近窗口注入仅在显式设为 `false` 时作为回退保留。
+
 ## 根因
 
 `prompting._build_prompt` 的 synced 分支此前只调用 `_synced_group_prompt`，仅发送

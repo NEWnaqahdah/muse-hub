@@ -9,6 +9,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.db import SessionLocal
 from app.models import Agent, AgentRunStep, ScheduledJob
 from app.routes import openai_compat
@@ -208,6 +209,7 @@ def test_browser_progress_snapshot_reads_live_vm_step():
 
 
 def test_burn_persona_enables_zero_bloat_dm_and_delta_group_prompts(client, admin_headers, agent_factory, monkeypatch):
+    monkeypatch.setattr(settings, "context_pull_enabled", False)
     agent = direct_agent(client, admin_headers, agent_factory, handle=_handle("ux-burn"))
     written = {}
     monkeypatch.setattr(muse_direct_client, "write_workspace_file",

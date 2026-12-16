@@ -1,4 +1,4 @@
-"""Regression tests for opt-in context pulling and channel memory."""
+"""Regression tests for context pulling and channel memory."""
 
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -167,6 +167,10 @@ def test_context_pull_prompt_skips_recent_window(monkeypatch):
     assert "很长的旧群聊" not in prompt
     assert "阶段摘要正文" in prompt
     assert len(prompt) < 2000
+
+
+def test_context_pull_is_enabled_by_default():
+    assert settings.context_pull_enabled is True
 
 
 def test_hubctl_exposes_context_pull_commands(tmp_path):
