@@ -95,3 +95,29 @@ def test_bootstrap_key_changes_only_when_session_or_persona_or_memory_changes():
     assert k1 != k_new_sess
     assert k1 != k_new_mem
     assert k1 != k_new_persona
+
+
+def test_hubctl_offline_memory_and_seen_fallback(tmp_path):
+    import json, subprocess, sys
+    from app.services import hubctl_service
+
+    hub_dir = tmp_path / ".hub"
+    cache_dir = hub_dir / "cache"
+    cache_dir.mkdir(parents=True)
+    (hub_dir / "hubctl.py").write_text(hubctl_service.render_hubctl_script(), encoding="utf-8")
+    (hub_dir / "config.json").write_text(
+        json.dumps({"hub_url": "http://192.168.0.80:8910", "token": "t", "timeout": 15, "public_hub": False}),
+        encoding="utf-8",
+    )
+    (cache_dir / "memory_7.json").write_text(
+        json.dumps({"channel_id": 7, "summary": None, "items": [{"kind": "decision", "content": "ok"}], "cursor": 27, "unread_count": 0}),
+        encoding="utf-8",
+    )
+
+    r_mem = subprocess.run([sys.executable, str(hub_dir / "hubctl.py"), "memory", "7"], capture_output=True, text=True, timeout=5)
+    assert r_mem.returncode == 0, r_mem.stderr
+    assert json.loads(r_mem.stdout)["cursor"] == 27
+
+    r_seen = subprocess.run([sys.executable, str(hub_dir / "hubctl.py"), "seen", "7", "--to", "27"], capture_output=True, text=True, timeout=5)
+    assert r_seen.returncode == 0, r_seen.stderr
+    assert json.loads(r_seen.stdout)["offline"] is True

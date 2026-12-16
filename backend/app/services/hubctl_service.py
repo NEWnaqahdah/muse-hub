@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core import security
 from app.core.config import settings
 from app.models import Agent, Channel, ChannelMember, Message, Task
-from app.services import muse_direct_client
+from app.services import agent_memory_service, muse_direct_client
 
 logger = logging.getLogger(__name__)
 
@@ -236,9 +236,15 @@ def sync_local_pull_cache(db: Session, agent: Agent, channel_id: int) -> dict:
         ))
         if channel is None or member is None:
             return {"ok": False, "files": [], "errors": [{"error": "无权访问该频道"}]}
+        try:
+            install_hubctl_to_vm(agent)
+            files.extend(["hubctl.py", "config.json"])
+        except Exception as exc:  # noqa: BLE001 - still sync cache snapshots
+            errors.append({"file": "hubctl.py", "error": str(exc)[:200]})
         payloads = {
             "channels.json": _channels_payload(db, agent),
             f"channel_{channel_id}.json": _message_payload(db, channel, agent.id, 30),
+            f"memory_{channel_id}.json": agent_memory_service.channel_memory_snapshot(db, agent, channel_id),
             "dm.json": _dm_payload(db, agent, 15),
             "tasks.json": _tasks_payload(db, channel.id),
         }
@@ -291,6 +297,8 @@ def request(method, path, params=None, body=None, raw=False):
     config = load_config()
     base = str(config.get("hub_url") or "").rstrip("/")
     token = str(config.get("token") or "")
+    if config.get("public_hub") is False:
+        raise OfflineError("private hub url; using local cache")
     if not base or not token:
         raise OfflineError("config.json missing hub_url/token")
     query = urllib.parse.urlencode({k: v for k, v in (params or {}).items() if v is not None})
@@ -430,7 +438,10 @@ def cmd_propose(args):
 
 
 def cmd_memory(args):
-    return request("GET", "/api/agent-bridge/channels/%d/memory" % args.channel_id)
+    try:
+        return request("GET", "/api/agent-bridge/channels/%d/memory" % args.channel_id)
+    except OfflineError:
+        return read_cache("memory_%d.json" % args.channel_id)
 
 
 def cmd_memory_add(args):
@@ -439,15 +450,29 @@ def cmd_memory_add(args):
         body["source_message_ids"] = [
             int(part.strip()) for part in args.sources.split(",") if part.strip()
         ]
-    return request("POST", "/api/agent-bridge/channels/%d/memory" % args.channel_id, body=body)
+    try:
+        return request("POST", "/api/agent-bridge/channels/%d/memory" % args.channel_id, body=body)
+    except OfflineError:
+        return {
+            "ok": False,
+            "offline": True,
+            "detail": "private hub unreachable from VM; record conclusions in MEMORY.md",
+        }
 
 
 def cmd_seen(args):
-    return request(
-        "POST",
-        "/api/agent-bridge/channels/%d/read" % args.channel_id,
-        body={"message_id": args.to},
-    )
+    try:
+        return request(
+            "POST",
+            "/api/agent-bridge/channels/%d/read" % args.channel_id,
+            body={"message_id": args.to},
+        )
+    except OfflineError:
+        return {
+            "channel_id": args.channel_id,
+            "last_read_message_id": args.to,
+            "offline": True,
+        }
 
 
 def add_query_commands(sub):
