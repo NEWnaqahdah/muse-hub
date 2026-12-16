@@ -87,6 +87,7 @@ def _migrate_v2_columns(connection) -> None:
     _ensure_column(connection, "agents", "quota_checked_at", "DATETIME")
     _ensure_column(connection, "channel_members", "meta_session_id", "TEXT")
     _ensure_column(connection, "channel_members", "last_read_message_id", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(connection, "channel_members", "prompt_bootstrapped_session", "TEXT")
 
 
 def _migrate_task_contract_columns(connection) -> None:

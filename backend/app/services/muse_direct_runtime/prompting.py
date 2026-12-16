@@ -1,5 +1,6 @@
 """Prompt assembly and channel context formatting."""
 
+import hashlib
 import json
 from types import SimpleNamespace
 
@@ -27,7 +28,15 @@ def preview_prompt(db, agent_id: int, channel_id: int | None = None) -> dict | N
     ).order_by(Message.id.desc()).limit(1))
     context = context_service.get_context(db, channel.id, trigger.thread_id if trigger else None)
     task = SimpleNamespace(id=None, title="回复频道消息", instruction=trigger.content if trigger else "")
-    prompt = _build_prompt(agent, task, trigger, context, _channel_roster(db, channel.id))
+    member = db.scalar(select(ChannelMember).where(
+        ChannelMember.channel_id == channel.id, ChannelMember.agent_id == agent.id
+    ))
+    session_id = (member.meta_session_id if member is not None else None) or agent.muse_session_id
+    bootstrap_key = _prompt_bootstrap_key(agent, session_id, context)
+    bootstrapped = bool(member is not None and member.prompt_bootstrapped_session == bootstrap_key)
+    prompt = _build_prompt(
+        agent, task, trigger, context, _channel_roster(db, channel.id), bootstrapped=bootstrapped
+    )
     return {"agent_id": agent.id, "channel_id": channel.id, "prompt": prompt}
 
 def _channel_roster(db, channel_id: int) -> str:
@@ -226,13 +235,43 @@ def _task_prompt(task) -> str:
     return prompt[:20000]
 
 
+def _prompt_bootstrap_key(agent: Agent, session_id: str | None, context: dict | None = None) -> str:
+    """Return a per-session fingerprint so heavy initial rules/persona/memory are sent only once."""
+    sid = str(session_id or getattr(agent, "muse_session_id", None) or "main").strip() or "main"
+    personal = _personal_memory_block(context or {})
+    material = "\x1f".join([
+        str(getattr(agent, "display_name", "") or ""),
+        str(getattr(agent, "role", "") or ""),
+        str(getattr(agent, "system_prompt", "") or "").strip(),
+        personal,
+    ])
+    digest = hashlib.sha256(material.encode("utf-8")).hexdigest()[:12]
+    return f"{sid}:{digest}"
+
+
 def _build_prompt(
     agent: Agent, task, trigger: Message | None, context: dict | None = None,
     roster: str = "", channel_type: str | None = None, discussion: str = "",
+    bootstrapped: bool = False,
 ) -> str:
-    """Compose a slim delta prompt when persona lives in VM files, or full fallback otherwise."""
+    """Compose a slim delta prompt when already bootstrapped or synced, or full bootstrap otherwise."""
     ch_type = channel_type or (context or {}).get("channel_type") or "group"
     is_direct = agent.transport == "muse_direct"
+    if bootstrapped:
+        if task.id is not None:
+            return _task_prompt(task)
+        if ch_type == "dm":
+            return str(trigger.content if trigger is not None else "")[:20000]
+        base = _synced_group_prompt(agent, trigger, context or {})
+        blocks = [base]
+        if not settings.context_pull_enabled:
+            missed = _delta_peer_messages(context or {}, agent.id, trigger.id if trigger else None)
+            if missed:
+                chat_lines = [f"{m.get('sender_name')}: {str(m.get('content'))[:180]}" for m in missed]
+                blocks.append("【期间队友新消息】\n" + "\n".join(chat_lines))
+        if discussion:
+            blocks.append(discussion)
+        return "\n\n".join(blocks)[:20000]
     synced = is_direct and getattr(agent, "persona_synced_at", None) is not None
     pull = settings.context_pull_enabled and is_direct and ch_type == "group" and task.id is None
     personal = _personal_memory_block(context or {})
@@ -287,5 +326,6 @@ __all__ = [
     "_recent_messages_block",
     "_personal_memory_block",
     "DEFAULT_TEAM_RULES",
+    "_prompt_bootstrap_key",
     "_build_prompt",
 ]

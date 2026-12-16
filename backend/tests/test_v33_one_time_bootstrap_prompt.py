@@ -1,0 +1,97 @@
+"""Regression tests for one-time per-session prompt bootstrap (DM & Group)."""
+
+from types import SimpleNamespace
+
+from app.core.config import settings
+from app.services.muse_direct_runtime import prompting
+
+
+def _agent(**overrides):
+    data = {
+        "id": 1,
+        "handle": "alice",
+        "display_name": "Alice",
+        "role": "worker",
+        "system_prompt": "你是一名精简高效的助手，只回答重点。",
+        "transport": "muse_direct",
+        "persona_synced_at": None,
+        "muse_session_id": "sess-1",
+    }
+    data.update(overrides)
+    return SimpleNamespace(**data)
+
+
+def _trigger(content="你好", msg_id=10, channel_id=5):
+    return SimpleNamespace(
+        id=msg_id,
+        content=content,
+        sender_name="主人",
+        channel_id=channel_id,
+        thread_id=None,
+    )
+
+
+def test_dm_prompt_sends_rules_once_then_only_user_message():
+    agent = _agent()
+    context = {
+        "channel_id": 5,
+        "channel_name": "私聊",
+        "channel_type": "dm",
+        "personal_memory": [{"content": "主人喜欢简洁回答"}],
+        "tier1": [],
+        "tier2": [],
+        "tier3": [],
+    }
+    first = prompting._build_prompt(agent, SimpleNamespace(id=None), _trigger("第一句"), context, bootstrapped=False)
+    assert "团队协作与系统守则" in first
+    assert "你的专属职责" in first
+    assert "主人长期记忆" in first
+    assert "第一句" in first
+
+    second = prompting._build_prompt(agent, SimpleNamespace(id=None), _trigger("第二句"), context, bootstrapped=True)
+    assert second == "第二句"
+    assert "团队协作与系统守则" not in second
+    assert "你的专属职责" not in second
+    assert "主人长期记忆" not in second
+
+
+def test_group_prompt_bootstrapped_strips_repeated_rules_and_pull_template(monkeypatch):
+    monkeypatch.setattr(settings, "context_pull_enabled", True)
+    agent = _agent()
+    context = {
+        "channel_id": 7,
+        "channel_name": "研发群",
+        "channel_type": "group",
+        "personal_memory": [{"content": "主人长期偏好"}],
+        "tier1": [],
+        "tier2": [],
+        "tier3": [],
+    }
+    first = prompting._build_prompt(agent, SimpleNamespace(id=None), _trigger("开会", channel_id=7), context, bootstrapped=False)
+    assert "你的专属职责" in first
+    assert "按需上下文" in first
+    assert "主人长期记忆" in first
+
+    second = prompting._build_prompt(agent, SimpleNamespace(id=None), _trigger("继续", channel_id=7), context, bootstrapped=True)
+    assert second == "[研发群·7] 主人：继续"
+    assert "团队协作与系统守则" not in second
+    assert "你的专属职责" not in second
+    assert "按需上下文" not in second
+    assert "主人长期记忆" not in second
+
+
+def test_bootstrap_key_changes_only_when_session_or_persona_or_memory_changes():
+    agent = _agent()
+    ctx1 = {"personal_memory": [{"content": "规则A"}]}
+    ctx2 = {"personal_memory": [{"content": "规则B"}]}
+    k1 = prompting._prompt_bootstrap_key(agent, "sess-1", ctx1)
+    k1_same = prompting._prompt_bootstrap_key(agent, "sess-1", ctx1)
+    k_new_sess = prompting._prompt_bootstrap_key(agent, "sess-2", ctx1)
+    k_new_mem = prompting._prompt_bootstrap_key(agent, "sess-1", ctx2)
+    agent2 = _agent(system_prompt="新的职责")
+    k_new_persona = prompting._prompt_bootstrap_key(agent2, "sess-1", ctx1)
+
+    assert k1 == k1_same
+    assert k1 != k_new_sess
+    assert k1 != k_new_mem
+    assert k1 != k_new_persona

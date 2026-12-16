@@ -16,7 +16,7 @@ from app.schemas.bridge import AgentMessageIn, TaskCompleteIn
 from app.services import bridge_service, context_service, discussion_service, error_text, hubctl_service, muse_direct_client, notification_service, task_service
 from app.services.muse_direct_runtime.attachments import _save_vm_attachments, _stage_trigger_attachments, sniff_reply_vm_files
 from app.services.muse_direct_runtime.helpers import _add_step, _ensure_channel_session, _ensure_member, _progress_callback, _reply_rich, _send_direct
-from app.services.muse_direct_runtime.prompting import _build_prompt, _channel_roster
+from app.services.muse_direct_runtime.prompting import _build_prompt, _channel_roster, _prompt_bootstrap_key
 from app.services.muse_direct_runtime.state import _session_seen_seq, logger
 
 
@@ -246,8 +246,19 @@ async def process_run(run_id: int, agent_id: int) -> None:
             task, lease_token, trigger, context, roster = prepared
             await _broadcast_status(db, agent, task, run)
             await asyncio.to_thread(_sync_local_pull_cache, agent.id, run.channel_id)
+            session_id = await asyncio.to_thread(_ensure_channel_session, run.id, agent.id)
+            bootstrap_key = _prompt_bootstrap_key(agent, session_id, context)
+            saved_bootstrap = db.scalar(
+                select(ChannelMember.prompt_bootstrapped_session).where(
+                    ChannelMember.channel_id == run.channel_id,
+                    ChannelMember.agent_id == agent.id,
+                )
+            )
+            bootstrapped = saved_bootstrap == bootstrap_key
             discussion = discussion_service.build_turn_block(db, run, trigger)
-            prompt = _build_prompt(agent, task, trigger, context, roster, discussion=discussion)
+            prompt = _build_prompt(
+                agent, task, trigger, context, roster, discussion=discussion, bootstrapped=bootstrapped
+            )
             attachments = await asyncio.to_thread(_stage_trigger_attachments, agent, trigger)
             if attachments:
                 prompt = f"{prompt}\n\n【主人附件】\n{attachments}"
@@ -255,7 +266,6 @@ async def process_run(run_id: int, agent_id: int) -> None:
                 id=agent.id, handle=agent.handle, muse_cookie_enc=agent.muse_cookie_enc,
                 muse_proxy_url=agent.muse_proxy_url, muse_session_id=agent.muse_session_id,
             )
-            session_id = await asyncio.to_thread(_ensure_channel_session, run.id, agent.id)
             on_progress = _progress_callback(asyncio.get_running_loop(), run.channel_id, agent, run.id)
             lease_heartbeat = (
                 asyncio.create_task(_lease_heartbeat(task.id, lease_token))
@@ -268,6 +278,13 @@ async def process_run(run_id: int, agent_id: int) -> None:
                     lease_heartbeat.cancel()
                     with suppress(asyncio.CancelledError):
                         await lease_heartbeat
+            if not bootstrapped:
+                db.execute(
+                    update(ChannelMember)
+                    .where(ChannelMember.channel_id == run.channel_id, ChannelMember.agent_id == agent.id)
+                    .values(prompt_bootstrapped_session=bootstrap_key)
+                )
+                db.commit()
             await _finish_success(db, run, agent, task, lease_token, reply)
         except muse_direct_client.MuseCancelledError:
             db.rollback()
