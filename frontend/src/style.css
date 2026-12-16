@@ -478,6 +478,59 @@ button, a, select, input, textarea {
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
+.muse-sender-pill-human {
+  background-color: #EEF2FF;
+  border: 1px solid #C7D2FE;
+  color: #3730A3;
+}
+
+.muse-sender-pill-agent {
+  background-color: #F1F2F6;
+  border: 1px solid #E2E4EC;
+  color: #18181B;
+}
+
+[data-theme='dark'] .muse-sender-pill-human {
+  background-color: rgba(99, 102, 241, 0.18);
+  border: 1px solid rgba(129, 140, 248, 0.30);
+  color: #C7D2FE;
+}
+
+[data-theme='dark'] .muse-sender-pill-agent {
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  color: #F4F4F6;
+}
+
+.muse-mention-pill {
+  background-color: rgba(37, 99, 235, 0.10);
+  border: 1px solid rgba(37, 99, 235, 0.18);
+  color: #1D4ED8;
+}
+
+.muse-bubble-human .muse-mention-pill,
+[data-theme='dark'] .muse-mention-pill {
+  background-color: rgba(96, 165, 250, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  color: #93C5FD;
+}
+
+.muse-action-bar {
+  background-color: rgba(248, 249, 251, 0.92);
+  border: 1px solid #E5E7EB;
+  color: #6E6E77;
+}
+
+[data-theme='dark'] .muse-action-bar {
+  background-color: rgba(24, 26, 32, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #7C8091;
+}
+
+[data-theme='dark'] .bg-\[\#FAFAFB\]\/90 {
+  background-color: rgba(24, 26, 32, 0.88);
+}
+
 .pressable {
   transition-property: transform, color, background-color, border-color, opacity, box-shadow;
   transition-duration: 150ms;

@@ -262,10 +262,13 @@ defineExpose({ scrollToBottom, jumpToMessage, firstVisibleId: () => firstVisible
             </div>
             <div v-else class="w-7 shrink-0" aria-hidden="true" />
             <div class="space-y-1 min-w-0 flex-1 flex flex-col" :class="msg.sender_type === 'human' ? 'items-end' : 'items-start'">
-              <div v-if="!isGrouped(idx)" class="text-[11.5px] text-[#8A8A93] flex items-center gap-1.5 whitespace-nowrap max-w-full overflow-hidden" :class="msg.sender_type === 'human' ? 'flex-row-reverse' : ''">
-                <b class="text-[#111113] font-medium truncate">{{ agentDisplayLabel(msg) }}</b>
-                <span v-if="msg.meta?.proactive_push" class="px-1.5 rounded bg-[#EBF2EE] text-[#1F4A37] text-[10px] font-medium shrink-0">主动提醒</span>
-                <button v-if="msg.hop_count > 0" type="button" title="点击修改本群最大接力次数" class="px-1.5 rounded bg-[#FEF3C7] text-[#92400E] text-[10px] font-medium transition shrink-0" @click="channel?.channel_type === 'group' && emit('openAddMember')">
+              <div v-if="!isGrouped(idx)" class="text-[11.5px] text-[#8A8A93] flex items-center gap-2 whitespace-nowrap max-w-full overflow-hidden" :class="msg.sender_type === 'human' ? 'flex-row-reverse' : ''">
+                <b
+                  class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[13px] font-semibold leading-tight truncate max-w-[220px]"
+                  :class="msg.sender_type === 'human' ? 'muse-sender-pill-human' : 'muse-sender-pill-agent'"
+                >{{ agentDisplayLabel(msg) }}</b>
+                <span v-if="msg.meta?.proactive_push" class="px-2 py-0.5 rounded-full bg-[#EBF2EE] text-[#1F4A37] text-[10.5px] font-medium shrink-0">主动提醒</span>
+                <button v-if="msg.hop_count > 0" type="button" title="点击修改本群最大接力次数" class="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10.5px] font-medium transition shrink-0" @click="channel?.channel_type === 'group' && emit('openAddMember')">
                   接力 {{ msg.hop_count }}/{{ channel?.max_hops || 6 }}
                 </button>
                 <span class="tabular-nums shrink-0">{{ formatChatTime(msg.created_at) }}</span>

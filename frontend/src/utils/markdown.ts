@@ -35,7 +35,7 @@ function renderInline(line: string): string {
   )
   out = out.replace(
     /(^|[\s，。、：（(])(@[a-zA-Z0-9][a-zA-Z0-9_-]*)/g,
-    '$1<span class="inline-block px-1.5 py-0 rounded bg-[#E1EAFF] text-[#245BDB] font-medium text-[13px]">$2</span>',
+    '$1<span class="muse-mention-pill inline-flex items-center px-1.5 py-0 rounded-md font-medium text-[13px]">$2</span>',
   )
   out = out.replace(/\u0000CODE(\d+)\u0000/g, (_m, i: string) => codeSlots[Number(i)] || '')
   return out
