@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Plus, HeartPulse, Search } from 'lucide-vue-next'
+import { Plus, HeartPulse, Search, MoreHorizontal, Gauge, Gift, Users, Sparkles, Settings, BrainCircuit, Image, Mail } from 'lucide-vue-next'
 import { agentApi } from '@/api/agents'
 import { ApiError } from '@/api/client'
 import AgentCard from '@/components/agents/AgentCard.vue'
@@ -40,6 +40,7 @@ const galleryOpen = ref(false)
 const emailOpen = ref(false)
 const fleetControlOpen = ref(false)
 const fleetControlAgentId = ref<number | null>(null)
+const toolsOpen = ref(false)
 const healthMap = ref<Record<number, AgentHealthResultOut>>({})
 const search = ref('')
 const statusFilter = ref<'all' | 'online' | 'busy' | 'error'>('all')
@@ -73,6 +74,7 @@ function openQuotaCenter(agentId?: number) {
   quotaCenterOpen.value = true
 }
 function openTool(tool: 'quota' | 'invite' | 'fleet' | 'roles' | 'settings' | 'memory' | 'gallery' | 'email') {
+  toolsOpen.value = false
   if (tool === 'quota') openQuotaCenter()
   else if (tool === 'invite') inviteCenterOpen.value = true
   else if (tool === 'fleet') fleetProfileOpen.value = true
@@ -113,6 +115,24 @@ async function runHealthCheck() {
         <button :disabled="checkingHealth" title="批量探测所有直连 Muse 虚拟机连通性并在失效时自动续期" class="h-8 px-2.5 rounded-xl bg-[#F4F4F5] hover:bg-[#EAEAEF] text-[#111113] disabled:opacity-50 text-xs font-medium pressable inline-flex items-center justify-center gap-1.5" @click="runHealthCheck">
           <HeartPulse class="w-3.5 h-3.5 text-[#52525B]" :class="{ 'animate-pulse': checkingHealth }" /><span class="hidden sm:inline">{{ checkingHealth ? '巡检中…' : '一键巡检' }}</span>
         </button>
+        <div class="relative hidden md:block">
+          <button type="button" data-testid="agent-directory-more" aria-haspopup="menu" :aria-expanded="toolsOpen" class="h-8 px-2.5 rounded-xl border border-[#E4E4E8] bg-white pressable text-[#52525B] hover:text-[#111113] hover:border-[#C7C7D1] inline-flex items-center justify-center gap-1" @click="toolsOpen = !toolsOpen">
+            <MoreHorizontal class="w-3.5 h-3.5" /><span class="text-xs font-medium whitespace-nowrap">更多</span>
+          </button>
+          <div v-if="toolsOpen" class="fixed inset-0 z-30" @click="toolsOpen = false" />
+          <div v-if="toolsOpen" data-testid="agent-directory-more-menu" role="menu" class="absolute right-0 top-10 z-40 w-48 rounded-xl border border-[#E4E4E8] bg-white/95 backdrop-blur shadow-[0_10px_30px_rgba(0,0,0,0.08)] p-1 text-xs animate-popover">
+            <button type="button" role="menuitem" class="w-full px-2.5 py-2 rounded-lg text-left hover:bg-[#F4F4F5] text-[#111113] flex items-center gap-2" @click="openTool('quota')"><Gauge class="w-3.5 h-3.5 text-[#6E6E77]" />额度总览</button>
+            <button type="button" role="menuitem" class="w-full px-2.5 py-2 rounded-lg text-left hover:bg-[#F4F4F5] text-[#111113] flex items-center gap-2" @click="openTool('invite')"><Gift class="w-3.5 h-3.5 text-[#6E6E77]" />邀请码中心</button>
+            <button type="button" role="menuitem" class="w-full px-2.5 py-2 rounded-lg text-left hover:bg-[#F4F4F5] text-[#111113] flex items-center gap-2" @click="openTool('fleet')"><Users class="w-3.5 h-3.5 text-[#6E6E77]" />全军团档案</button>
+            <div class="my-1 border-t border-[#F1F1F3]" />
+            <button type="button" role="menuitem" class="w-full px-2.5 py-2 rounded-lg text-left hover:bg-[#F4F4F5] text-[#111113] flex items-center gap-2" @click="openTool('memory')"><BrainCircuit class="w-3.5 h-3.5 text-[#6E6E77]" />记忆联搜</button>
+            <button type="button" role="menuitem" class="w-full px-2.5 py-2 rounded-lg text-left hover:bg-[#F4F4F5] text-[#111113] flex items-center gap-2" @click="openTool('gallery')"><Image class="w-3.5 h-3.5 text-[#6E6E77]" />全军团作品墙</button>
+            <button type="button" role="menuitem" class="w-full px-2.5 py-2 rounded-lg text-left hover:bg-[#F4F4F5] text-[#111113] flex items-center gap-2" @click="openTool('email')"><Mail class="w-3.5 h-3.5 text-[#6E6E77]" />军团邮箱</button>
+            <div class="my-1 border-t border-[#F1F1F3]" />
+            <button type="button" role="menuitem" class="w-full px-2.5 py-2 rounded-lg text-left hover:bg-[#F4F4F5] text-[#111113] flex items-center gap-2" @click="openTool('roles')"><Sparkles class="w-3.5 h-3.5 text-[#6E6E77]" />角色模板库</button>
+            <button type="button" role="menuitem" class="w-full px-2.5 py-2 rounded-lg text-left hover:bg-[#F4F4F5] text-[#111113] flex items-center gap-2" @click="openTool('settings')"><Settings class="w-3.5 h-3.5 text-[#6E6E77]" />系统设置</button>
+          </div>
+        </div>
         <button type="button" class="h-8 px-3 rounded-xl bg-[#18181B] hover:bg-[#27272A] text-white text-xs font-medium pressable inline-flex items-center justify-center gap-1 whitespace-nowrap" @click="emit('addAgent')">
           <Plus class="w-3.5 h-3.5" /><span class="hidden sm:inline">接入新 Muse</span><span class="sm:hidden">接入</span>
         </button>
