@@ -85,4 +85,29 @@ describe('AgentAvatar', () => {
     expect(avatarVideo).toHaveBeenCalledWith(1, 'assets/avatar/making.mp4')
     wrapper.unmount()
   })
+
+  it('keeps the previous video on screen until the next scene video is ready', async () => {
+    let n = 0
+    URL.createObjectURL = vi.fn(() => `blob:avatar-${++n}`) as unknown as typeof URL.createObjectURL
+    nativeProfile.mockResolvedValue({
+      avatar: {
+        ...avatar,
+        assets: [avatar.assets[0], { id: 'status.making_something', name: 'making', kind: '', selected: false, preview_path: '', video_path: 'assets/avatar/making.mp4' }],
+      },
+    })
+    avatarThumbnail.mockResolvedValue(new Blob(['p'], { type: 'image/png' }))
+    avatarVideo.mockResolvedValueOnce(new Blob(['v'], { type: 'video/mp4' }))
+    let finish: ((blob: Blob) => void) | undefined
+    avatarVideo.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    const wrapper = mount(AgentAvatar, { props: { agentId: 1, name: 'Muse' } })
+    await flushPromises()
+    const before = wrapper.get('[data-testid="agent-avatar-video"]').attributes('src')
+    await wrapper.setProps({ agentStatus: 'working', agentStep: '正在生成图片/视频中...' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="agent-avatar-video"]').attributes('src')).toBe(before)
+    finish!(new Blob(['v2'], { type: 'video/mp4' }))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="agent-avatar-video"]').attributes('src')).not.toBe(before)
+    wrapper.unmount()
+  })
 })

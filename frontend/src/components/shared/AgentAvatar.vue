@@ -3,6 +3,7 @@
     <video
       v-if="videoUrl"
       :src="videoUrl"
+      :poster="previewUrl || undefined"
       data-testid="agent-avatar-video"
       class="h-full w-full object-cover"
       autoplay
@@ -75,19 +76,34 @@ function releaseMedia(): void {
 
 async function refreshMedia(): Promise<void> {
   const seq = ++mediaSeq
-  releaseMedia()
   const p = previewAsset.value
   const v = videoAsset.value
+  let nextPreview = ''
   if (p?.preview_path) {
     try {
       const blob = await avatarThumbnail(props.agentId, p.preview_path)
-      if (seq === mediaSeq) previewUrl.value = URL.createObjectURL(blob)
+      if (seq !== mediaSeq) return
+      nextPreview = URL.createObjectURL(blob)
     } catch { /* fall back to initials */ }
   }
-  if (!avatarMotionEnabled.value || !v?.video_path) return
+  if (seq !== mediaSeq) return
+  if (nextPreview) {
+    const previousPreview = previewUrl.value
+    previewUrl.value = nextPreview
+    if (previousPreview) URL.revokeObjectURL(previousPreview)
+  }
+  if (!avatarMotionEnabled.value || !v?.video_path) {
+    if (videoUrl.value) URL.revokeObjectURL(videoUrl.value)
+    videoUrl.value = ''
+    return
+  }
   try {
     const blob = await avatarVideo(props.agentId, v.video_path)
-    if (seq === mediaSeq) videoUrl.value = URL.createObjectURL(blob)
+    if (seq !== mediaSeq) return
+    const nextVideo = URL.createObjectURL(blob)
+    const previousVideo = videoUrl.value
+    videoUrl.value = nextVideo
+    if (previousVideo) URL.revokeObjectURL(previousVideo)
   } catch { /* keep the still preview */ }
 }
 
