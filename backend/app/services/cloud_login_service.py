@@ -69,6 +69,15 @@ def _session_dict(session: CloudLoginSession | None, agent_id: int) -> dict:
     }
 
 
+def _concurrency_detail(active: list[CloudLoginSession]) -> str:
+    """Explain which members occupy the cloud-browser slots and what to do next."""
+    holders = "、".join(f"@{session.handle}" for session in active[:MAX_CONCURRENT_SESSIONS])
+    return (
+        f"云端浏览器已达并发上限（{MAX_CONCURRENT_SESSIONS} 个）：{holders} 正在使用。"
+        "请先关闭其中一个云端窗口，或等待其登录完成后重试。"
+    )
+
+
 def _kill_procs(session: CloudLoginSession) -> None:
     """Terminate Chromium first (so profile flushes), then VNC and Xvfb."""
     for proc in reversed(session.procs):
@@ -190,9 +199,9 @@ async def start_session(agent_id: int, mode: str = "login", reset_profile: bool 
     await stop_session(agent_id)
     if reset_profile:
         shutil.rmtree(profile_dir(agent_id), ignore_errors=True)
-    active_count = sum(1 for s in _by_token.values() if s.status in ("starting", "waiting_login"))
-    if active_count >= MAX_CONCURRENT_SESSIONS:
-        raise ConflictError(f"同时最多打开 {MAX_CONCURRENT_SESSIONS} 个云端浏览器窗口，请先关闭已有窗口")
+    active_sessions = [s for s in _by_token.values() if s.status in ("starting", "waiting_login")]
+    if len(active_sessions) >= MAX_CONCURRENT_SESSIONS:
+        raise ConflictError(_concurrency_detail(active_sessions))
     display_num = _allocate_display()
     try:
         vnc_port = pick_free_port(5910, 5950)

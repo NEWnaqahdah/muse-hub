@@ -84,6 +84,14 @@ def _next_pool_agent(agents: list[Agent]) -> Agent:
     return agent
 
 
+def _pool_cooldown_seconds(agents: list[Agent], now: float) -> int:
+    """Seconds until the earliest pool member leaves its failure cooldown."""
+    remaining = min(
+        _POOL_FAILURE_COOLDOWN - (now - _POOL_FAILURES.get(agent.id, 0.0)) for agent in agents
+    )
+    return max(1, int(remaining + 0.999))
+
+
 def _pool_candidates(db: Session) -> list[Agent]:
     """Return healthy pool members starting at the round-robin cursor."""
     agents = list(db.scalars(_online_query().order_by(Agent.id.asc())).all())
@@ -93,8 +101,12 @@ def _pool_candidates(db: Session) -> list[Agent]:
     healthy = [agent for agent in agents
                if now - _POOL_FAILURES.get(agent.id, 0.0) >= _POOL_FAILURE_COOLDOWN]
     if not healthy:
-        _POOL_FAILURES.clear()
-        healthy = agents
+        wait_seconds = _pool_cooldown_seconds(agents, now)
+        raise AppError(
+            f"全部 Muse 成员都在瞬时失败冷却中，约 {wait_seconds} 秒后自动恢复；"
+            "请稍后重试，或先到军团页运行健康巡检。",
+            status_code=503,
+        )
     first = _next_pool_agent(healthy)
     start = healthy.index(first)
     return healthy[start:] + healthy[:start]
