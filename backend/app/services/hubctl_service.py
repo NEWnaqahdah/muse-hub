@@ -429,6 +429,27 @@ def cmd_propose(args):
     })
 
 
+def cmd_memory(args):
+    return request("GET", "/api/agent-bridge/channels/%d/memory" % args.channel_id)
+
+
+def cmd_memory_add(args):
+    body = {"kind": args.kind, "content": args.content}
+    if args.sources:
+        body["source_message_ids"] = [
+            int(part.strip()) for part in args.sources.split(",") if part.strip()
+        ]
+    return request("POST", "/api/agent-bridge/channels/%d/memory" % args.channel_id, body=body)
+
+
+def cmd_seen(args):
+    return request(
+        "POST",
+        "/api/agent-bridge/channels/%d/read" % args.channel_id,
+        body={"message_id": args.to},
+    )
+
+
 def add_query_commands(sub):
     parser = sub.add_parser("channels", help="list accessible channels")
     parser.set_defaults(handler=cmd_channels)
@@ -467,6 +488,19 @@ def add_action_commands(sub):
     parser.add_argument("--content-file", required=True)
     parser.add_argument("--target", default="SOUL.md")
     parser.set_defaults(handler=cmd_propose)
+    parser = sub.add_parser("memory", help="show channel memory and read cursor")
+    parser.add_argument("channel_id", type=int)
+    parser.set_defaults(handler=cmd_memory)
+    parser = sub.add_parser("memory-add", help="record source-backed channel memory")
+    parser.add_argument("channel_id", type=int)
+    parser.add_argument("--kind", choices=("decision", "fact", "open_question"), default="decision")
+    parser.add_argument("--content", required=True)
+    parser.add_argument("--sources", default="")
+    parser.set_defaults(handler=cmd_memory_add)
+    parser = sub.add_parser("seen", help="mark channel messages read through an id")
+    parser.add_argument("channel_id", type=int)
+    parser.add_argument("--to", dest="to", type=int, required=True)
+    parser.set_defaults(handler=cmd_seen)
 
 def build_parser():
     parser = argparse.ArgumentParser(prog="hubctl.py", description=__doc__)

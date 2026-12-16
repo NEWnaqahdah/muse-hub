@@ -7,8 +7,9 @@ from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.models import Agent
 from app.routes.deps import get_current_agent
+from app.schemas.agent_memory import AgentChannelRead, AgentMemoryCreate
 from app.schemas.common import Data
-from app.services import agent_pull_service
+from app.services import agent_memory_service, agent_pull_service
 
 router = APIRouter(tags=["agent-bridge"])
 
@@ -44,6 +45,44 @@ def channel_messages(
         unread_only=unread_only,
         q=q,
     )
+    return {"data": data}
+
+
+@router.get("/api/agent-bridge/channels/{channel_id}/memory", response_model=Data[dict])
+def channel_memory(
+    channel_id: int,
+    agent: Agent = Depends(get_current_agent),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Return the channel memory overview and this agent's read cursor."""
+    return {"data": agent_memory_service.channel_memory_snapshot(db, agent, channel_id)}
+
+
+@router.post(
+    "/api/agent-bridge/channels/{channel_id}/memory",
+    response_model=Data[dict],
+    status_code=201,
+)
+def create_channel_memory(
+    channel_id: int,
+    payload: AgentMemoryCreate,
+    agent: Agent = Depends(get_current_agent),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Let a member agent record a source-backed low-trust memory item."""
+    data = agent_memory_service.create_agent_memory(db, agent, channel_id, payload)
+    return {"data": data}
+
+
+@router.post("/api/agent-bridge/channels/{channel_id}/read", response_model=Data[dict])
+def mark_channel_read(
+    channel_id: int,
+    payload: AgentChannelRead,
+    agent: Agent = Depends(get_current_agent),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Advance this agent's channel read cursor to a visible message id."""
+    data = agent_memory_service.mark_channel_read(db, agent, channel_id, payload.message_id)
     return {"data": data}
 
 

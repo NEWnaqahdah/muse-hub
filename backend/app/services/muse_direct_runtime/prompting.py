@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from sqlalchemy import select
 from sqlalchemy.orm import object_session
 
+from app.core.config import settings
 from app.models import Agent, Channel, ChannelMember, Message
 from app.services import context_service
 from app.services.muse_direct_runtime.helpers import _agent_channel
@@ -133,6 +134,40 @@ def _recent_messages_block(context: dict, trigger_id: int | None, limit: int = 8
     return "【最近群聊上下文】\n" + "\n".join(lines)
 
 
+def _context_pull_block(context: dict) -> str:
+    """Give a synced agent a tiny pointer instead of the full chat window."""
+    channel_id = context.get("channel_id") or 0
+    lines = [f"【按需上下文】先拉取，再回复（频道 {channel_id}）："]
+    summary = str((context.get("summary") or {}).get("content") or "").strip()
+    if summary:
+        lines.append(f"阶段摘要：{summary[:600]}")
+    pinned = _pinned_rules(context)
+    if pinned:
+        lines.append("频道长期规则：\n" + "\n".join(f"- {item[:200]}" for item in pinned))
+    lines.append(f"- 未读：python your_files/.hub/hubctl.py unread {channel_id}")
+    lines.append(f"- 记忆：python your_files/.hub/hubctl.py memory {channel_id}")
+    lines.append(f"- 已读：python your_files/.hub/hubctl.py seen {channel_id} --to <id>")
+    lines.append(
+        f"- 记结论：python your_files/.hub/hubctl.py memory-add {channel_id} "
+        "--kind decision --content \"...\" --sources <id,id>"
+    )
+    return "\n".join(lines)
+
+
+def _synced_context_blocks(context: dict, trigger_id: int | None, agent_id: int) -> list[str]:
+    """Return either the compact pull pointer or the legacy recent context blocks."""
+    if settings.context_pull_enabled:
+        return [_context_pull_block(context)]
+    blocks: list[str] = []
+    recent = _format_recent(context, trigger_id, agent_id)
+    if recent:
+        blocks.append(recent)
+    window = _recent_messages_block(context, trigger_id)
+    if window:
+        blocks.append(window)
+    return blocks
+
+
 DEFAULT_TEAM_RULES = (
     "【团队协作与系统守则】\n"
     "1. 协同与防死循环：主人指令优先，回复简洁直接，统一使用北京时间（Asia/Shanghai）。严格分工，不重复认领队友已接手的任务/提醒；队友已确认分工或给出结论时，无需再 @对方寒暄复读，仅在需要交接时才 @队友。\n"
@@ -207,13 +242,9 @@ def _build_prompt(
             prompt = str(trigger.content if trigger is not None else "")[:20000]
             return f"{prompt}\n\n{personal}"[:20000] if personal else prompt
         base = _synced_group_prompt(agent, trigger, context or {})
-        blocks = [base]
-        recent_block = _format_recent(context or {}, trigger.id if trigger else None, agent.id)
-        if recent_block:
-            blocks.append(recent_block)
-        window = _recent_messages_block(context or {}, trigger.id if trigger else None)
-        if window:
-            blocks.append(window)
+        blocks = [base, *_synced_context_blocks(
+            context or {}, trigger.id if trigger else None, agent.id
+        )]
         if discussion:
             blocks.append(discussion)
         if personal:

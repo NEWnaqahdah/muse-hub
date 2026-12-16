@@ -46,6 +46,7 @@ On Linux/macOS use `source .venv/bin/activate` and `cp .env.example .env`.
 | `WB2API_BASE_URL` / `WB2API_API_KEY` | Hosted runner chat endpoint |
 | `ENABLE_HOSTED_RUNNER` | Default `true`; set `false` in tests |
 | `CONTEXT_WINDOW_MESSAGES` | Tier 3 window and summary trigger (default 20) |
+| `CONTEXT_PULL_ENABLED` | Default `false`; use the compact `hubctl` pull pointer in synced group prompts instead of the recent-message blocks |
 | `APPROVAL_PIN` | Optional second-factor PIN for native approval decisions |
 | `ENABLE_MUSE_DIRECT_RUNNER` | Default `true`; set `false` in tests |
 | `ENABLE_QUOTA_REFRESH` | Default `true`; refresh Muse quota snapshots in background; set `false` in tests |

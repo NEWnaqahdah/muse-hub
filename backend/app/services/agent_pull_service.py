@@ -18,17 +18,21 @@ def _joined_channel_ids(db: Session, agent_id: int) -> list[int]:
     return list(rows)
 
 
-def _channel_for_member(db: Session, agent: Agent, channel_id: int) -> Channel:
+def _member_for_channel(db: Session, agent: Agent, channel_id: int) -> ChannelMember:
     member = db.scalar(
         select(ChannelMember).where(
             ChannelMember.channel_id == channel_id,
             ChannelMember.agent_id == agent.id,
         )
     )
-    channel = db.get(Channel, channel_id)
-    if member is None or channel is None:
+    if member is None or db.get(Channel, channel_id) is None:
         raise ForbiddenError("你不是该频道成员")
-    return channel
+    return member
+
+
+def _channel_for_member(db: Session, agent: Agent, channel_id: int) -> Channel:
+    member = _member_for_channel(db, agent, channel_id)
+    return db.get(Channel, member.channel_id)
 
 
 def _last_own_message_id(db: Session, agent_id: int, channel_id: int) -> int | None:
@@ -100,6 +104,18 @@ def _message_stmt(channel_id: int, *, before_id=None, since_id=None, q=None):
     return stmt
 
 
+def _unread_count(db: Session, agent: Agent, member: ChannelMember) -> int:
+    last_own = _last_own_message_id(db, agent.id, member.channel_id) or 0
+    marker = max(int(member.last_read_message_id or 0), last_own)
+    stmt = select(func.count(Message.id)).where(
+        Message.channel_id == member.channel_id,
+        Message.msg_type != SECRET_RECEIPT,
+        Message.sender_type != "system",
+        Message.id > marker,
+    )
+    return int(db.scalar(stmt) or 0)
+
+
 def query_channel_messages(
     db: Session,
     agent: Agent,
@@ -112,11 +128,12 @@ def query_channel_messages(
     q: str | None = None,
 ) -> dict:
     """Return channel messages after a strict membership and secret-receipt gate."""
-    channel = _channel_for_member(db, agent, channel_id)
+    member = _member_for_channel(db, agent, channel_id)
+    channel = db.get(Channel, member.channel_id)
     limit = max(1, min(int(limit or 15), 50))
     if unread_only:
-        last_own = _last_own_message_id(db, agent.id, channel.id) or 0
-        since_id = max(int(since_id or 0), last_own)
+        marker = max(int(member.last_read_message_id or 0), _last_own_message_id(db, agent.id, channel.id) or 0)
+        since_id = max(int(since_id or 0), marker)
     stmt = _message_stmt(
         channel.id, before_id=before_id, since_id=since_id, q=q
     ).order_by(Message.id.desc()).limit(limit + 1)
@@ -128,6 +145,9 @@ def query_channel_messages(
         "channel_name": channel.name,
         "channel_type": channel.channel_type,
         "has_more": has_more,
+        "cursor": int(member.last_read_message_id or 0),
+        "next_cursor": rows[-1].id if rows else int(member.last_read_message_id or 0),
+        "unread_count": _unread_count(db, agent, member),
         "messages": [_serialize_message(db, agent, message) for message in rows],
     }
 
@@ -140,6 +160,11 @@ def list_channels_for_agent(db: Session, agent: Agent) -> list[dict]:
         .where(ChannelMember.agent_id == agent.id)
         .order_by(Channel.id)
     ).all()
+    memberships = {
+        member.channel_id: member for member in db.scalars(
+            select(ChannelMember).where(ChannelMember.agent_id == agent.id)
+        )
+    }
     result = []
     for channel in rows:
         last_own = _last_own_message_id(db, agent.id, channel.id)
@@ -148,8 +173,9 @@ def list_channels_for_agent(db: Session, agent: Agent) -> list[dict]:
             Message.msg_type != SECRET_RECEIPT,
             Message.sender_type != "system",
         )
-        if last_own is not None:
-            unread_stmt = unread_stmt.where(Message.id > last_own)
+        marker = max(last_own or 0, int(memberships[channel.id].last_read_message_id or 0))
+        if marker:
+            unread_stmt = unread_stmt.where(Message.id > marker)
         unread_count = min(int(db.scalar(unread_stmt) or 0), 99)
         active_count = db.scalar(
             select(func.count(Task.id)).where(
