@@ -27,6 +27,7 @@
 - 虚拟头像场景联动：按 agent `status` / `current_step` / `progress` 选择 `status.working`、`status.making_something`、`status.waking`、`status.milestone_level_up` 动画，生图/视频/截图时不再只播 idle。
 - Muse 账号生态只读面板：`GET /api/agents/{agent_id}/muse/ecosystem` 聚合 identity / wallet / announcements / onboarding（state/questions/tasks/variants/identity）/ feed prompt，按分区容错；原生能力新增「生态」tab。
 - 群聊上下文按需拉取（默认开启；`CONTEXT_PULL_ENABLED=false` 可回退旧版）：synced 群聊提示只发阶段摘要与 `hubctl.py unread/memory` 指令，不再注入最近群聊窗口；新增 `GET/POST /api/agent-bridge/channels/{id}/memory`、`POST /api/agent-bridge/channels/{id}/read` 与 `hubctl.py memory` / `memory-add` / `seen`，频道成员带 `last_read_message_id` 游标。
+- 群聊上下文按需拉取覆盖未烧录 persona 的 `muse_direct` 群聊成员：仍走精简提示但保留「你的专属职责」，不再回退到含团队守则与近期历史的完整提示。
 
 ### 修复
 - 对话增量流按消息隔离，连续回复不再拼接，订阅句柄在异常、取消或超时后释放。

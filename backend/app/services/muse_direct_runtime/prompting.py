@@ -232,9 +232,11 @@ def _build_prompt(
 ) -> str:
     """Compose a slim delta prompt when persona lives in VM files, or full fallback otherwise."""
     ch_type = channel_type or (context or {}).get("channel_type") or "group"
-    synced = agent.transport == "muse_direct" and getattr(agent, "persona_synced_at", None) is not None
+    is_direct = agent.transport == "muse_direct"
+    synced = is_direct and getattr(agent, "persona_synced_at", None) is not None
+    pull = settings.context_pull_enabled and is_direct and ch_type == "group" and task.id is None
     personal = _personal_memory_block(context or {})
-    if synced:
+    if synced or pull:
         if task.id is not None:
             prompt = _task_prompt(task)
             return f"{prompt}\n\n{personal}"[:20000] if personal else prompt
@@ -242,9 +244,9 @@ def _build_prompt(
             prompt = str(trigger.content if trigger is not None else "")[:20000]
             return f"{prompt}\n\n{personal}"[:20000] if personal else prompt
         base = _synced_group_prompt(agent, trigger, context or {})
-        blocks = [base, *_synced_context_blocks(
-            context or {}, trigger.id if trigger else None, agent.id
-        )]
+        blocks = [base, *_synced_context_blocks(context or {}, trigger.id if trigger else None, agent.id)]
+        if pull and not synced and (agent.system_prompt or "").strip():
+            blocks.insert(1, f"【你的专属职责】你是 @{agent.handle}（{agent.display_name}）。\n{agent.system_prompt.strip()}")
         if discussion:
             blocks.append(discussion)
         if personal:

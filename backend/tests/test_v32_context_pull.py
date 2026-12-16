@@ -169,6 +169,41 @@ def test_context_pull_prompt_skips_recent_window(monkeypatch):
     assert len(prompt) < 2000
 
 
+def test_context_pull_prompt_applies_to_unsynced_muse_direct(monkeypatch):
+    agent = SimpleNamespace(
+        id=1,
+        handle="alice",
+        display_name="Alice",
+        role="researcher",
+        system_prompt="你是研究员",
+        transport="muse_direct",
+        persona_synced_at=None,
+    )
+    trigger = SimpleNamespace(
+        id=99, content="在吗", sender_name="主人", channel_id=7, thread_id=None
+    )
+    context = {
+        "channel_id": 7,
+        "channel_name": "研发群",
+        "channel_type": "group",
+        "summary": {"content": "阶段摘要正文"},
+        "tier2": [],
+        "tier3": [{
+            "id": 6, "sender_type": "agent", "sender_id": 2, "sender_name": "队友",
+            "msg_type": "text", "content": "很长的旧群聊" * 100,
+        }],
+    }
+    monkeypatch.setattr(settings, "context_pull_enabled", True)
+    prompt = prompting._build_prompt(agent, SimpleNamespace(id=None), trigger, context)
+    assert prompt.startswith("[研发群·7] 主人：在吗")
+    assert "【你的专属职责】" in prompt and "你是研究员" in prompt
+    assert "hubctl.py unread 7" in prompt
+    assert "【团队协作与系统守则】" not in prompt
+    assert "【最近群聊上下文】" not in prompt
+    assert "很长的旧群聊" not in prompt
+    assert len(prompt) < 2000
+
+
 def test_context_pull_is_enabled_by_default():
     assert settings.context_pull_enabled is True
 
