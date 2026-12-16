@@ -23,6 +23,7 @@
 - 成员列表（AgentCard）与聊天消息头像接入共享 `AgentAvatar`：优先播放 `status.idle` 动画，可静音循环，失败回退静态缩略图与首字；设置新增「界面与动效」tab 的头像动效开关（`localStorage: muse-avatar-motion`）。
 - 消息会话列表的 DM 行头像也接入 `AgentAvatar`，不再只显示 handle 首字；现在列表、聊天消息和身份卡三处头像一致。
 - 头像场景切换不再先清空再加载：新视频就绪前保留上一帧，`AgentAvatar` 视频补上 `poster` 缩略图，消除切换时的一瞬白屏。
+- 头像切换补丁再修：`AvatarIdentityCard` 主头像也不在加载前清空旧视频；`AgentAvatar` 同一缩略图不再重取、重设 `poster`；视频加同图背景兜底。
 - 虚拟头像场景联动：按 agent `status` / `current_step` / `progress` 选择 `status.working`、`status.making_something`、`status.waking`、`status.milestone_level_up` 动画，生图/视频/截图时不再只播 idle。
 
 ### 修复

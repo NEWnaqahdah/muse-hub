@@ -83,4 +83,30 @@ describe('AvatarIdentityCard main avatar', () => {
     await flushPromises()
     expect(avatarVideo).toHaveBeenCalledWith(1, 'assets/avatar/making.mp4')
   })
+
+  it('keeps the previous header video on screen while the next scene loads', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    let n = 0
+    URL.createObjectURL = vi.fn(() => `blob:avatar-${++n}`) as unknown as typeof URL.createObjectURL
+    avatarThumbnail.mockResolvedValue(new Blob(['x'], { type: 'image/png' }))
+    avatarVideo.mockResolvedValueOnce(new Blob(['v'], { type: 'video/mp4' }))
+    let finish: ((blob: Blob) => void) | undefined
+    avatarVideo.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    const twoSceneAvatar = {
+      ...avatar,
+      assets: [
+        { ...avatar.assets[1], id: 'status.idle', video_path: 'assets/avatar/idle.mp4' },
+        { ...avatar.assets[1], id: 'status.making_something', video_path: 'assets/avatar/making.mp4' },
+      ],
+    }
+    const wrapper = mount(AvatarIdentityCard, { props: { agentId: 1, identity, avatar: twoSceneAvatar } })
+    await flushPromises()
+    const before = wrapper.get('[data-testid="avatar-main-video"]').attributes('src')
+    await wrapper.setProps({ agentStatus: 'working', agentStep: '正在生成图片/视频中...' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="avatar-main-video"]').attributes('src')).toBe(before)
+    finish!(new Blob(['v2'], { type: 'video/mp4' }))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="avatar-main-video"]').attributes('src')).not.toBe(before)
+  })
 })

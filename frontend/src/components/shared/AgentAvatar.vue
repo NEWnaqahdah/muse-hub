@@ -4,6 +4,7 @@
       v-if="videoUrl"
       :src="videoUrl"
       :poster="previewUrl || undefined"
+      :style="previewStyle"
       data-testid="agent-avatar-video"
       class="h-full w-full object-cover"
       autoplay
@@ -52,6 +53,7 @@ const previewUrl = ref('')
 const videoUrl = ref('')
 let requestSeq = 0
 let mediaSeq = 0
+let previewKey = ''
 
 const initials = computed(() => (props.name || '?').trim().slice(0, 2).toUpperCase())
 const previewAsset = computed(
@@ -60,6 +62,11 @@ const previewAsset = computed(
     avatar.value?.assets.find((a) => a.preview_path),
 )
 const scene = computed(() => resolveAvatarScene(props.agentStatus, props.agentStep, props.agentProgress))
+const previewStyle = computed(() =>
+  previewUrl.value
+    ? { backgroundImage: `url(${previewUrl.value})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+    : undefined,
+)
 const videoAsset = computed(
   () =>
     avatar.value?.assets.find((a) => a.id === avatarSceneAssetId(scene.value) && a.video_path) ??
@@ -80,14 +87,19 @@ async function refreshMedia(): Promise<void> {
   const v = videoAsset.value
   let nextPreview = ''
   if (p?.preview_path) {
-    try {
-      const blob = await avatarThumbnail(props.agentId, p.preview_path)
-      if (seq !== mediaSeq) return
-      nextPreview = URL.createObjectURL(blob)
-    } catch { /* fall back to initials */ }
+    if (p.preview_path === previewKey && previewUrl.value) {
+      nextPreview = previewUrl.value
+    } else {
+      try {
+        const blob = await avatarThumbnail(props.agentId, p.preview_path)
+        if (seq !== mediaSeq) return
+        nextPreview = URL.createObjectURL(blob)
+        previewKey = p.preview_path
+      } catch { /* fall back to initials */ }
+    }
   }
   if (seq !== mediaSeq) return
-  if (nextPreview) {
+  if (nextPreview && nextPreview !== previewUrl.value) {
     const previousPreview = previewUrl.value
     previewUrl.value = nextPreview
     if (previousPreview) URL.revokeObjectURL(previousPreview)
@@ -111,6 +123,7 @@ async function load(): Promise<void> {
   const seq = ++requestSeq
   avatar.value = null
   mediaSeq += 1
+  previewKey = ''
   releaseMedia()
   const next = await loadAgentAvatar(props.agentId)
   if (seq !== requestSeq || !next) return

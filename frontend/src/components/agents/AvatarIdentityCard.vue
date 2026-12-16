@@ -10,6 +10,7 @@
           ref="videoEl"
           :src="mainVideoUrl"
           :poster="mainPreviewUrl || undefined"
+          :style="mainPreviewUrl ? { backgroundImage: `url(${mainPreviewUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined"
           data-testid="avatar-main-video"
           class="h-11 w-11 shrink-0 rounded-full object-cover"
           autoplay
@@ -190,17 +191,22 @@ function clearMainVideo(): void {
 
 async function loadMainVideo(): Promise<void> {
   const request = ++videoRequest
-  clearMainVideo()
   if (!avatarMotionEnabled.value) return
   const asset =
     props.avatar.assets.find((item) => item.id === avatarSceneAssetId(avatarScene.value) && item.video_path) ??
     props.avatar.assets.find((item) => item.id === 'status.idle' && item.video_path) ??
     props.avatar.assets.find((item) => item.video_path)
-  if (!asset?.video_path) return
+  if (!asset?.video_path) {
+    clearMainVideo()
+    return
+  }
   try {
     const blob = await avatarVideo(props.agentId, asset.video_path)
     if (request !== videoRequest) return
-    mainVideoUrl.value = URL.createObjectURL(blob)
+    const nextVideo = URL.createObjectURL(blob)
+    const previousVideo = mainVideoUrl.value
+    mainVideoUrl.value = nextVideo
+    if (previousVideo) URL.revokeObjectURL(previousVideo)
     await nextTick()
     const playback = videoEl.value?.play()
     if (playback) void playback.catch(() => {})

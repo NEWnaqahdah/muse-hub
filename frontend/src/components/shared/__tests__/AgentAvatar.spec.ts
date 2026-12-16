@@ -110,4 +110,21 @@ describe('AgentAvatar', () => {
     expect(wrapper.get('[data-testid="agent-avatar-video"]').attributes('src')).not.toBe(before)
     wrapper.unmount()
   })
+
+  it('reuses the unchanged preview instead of refetching it on scene change', async () => {
+    nativeProfile.mockResolvedValue({
+      avatar: {
+        ...avatar,
+        assets: [avatar.assets[0], { id: 'status.making_something', name: 'making', kind: '', selected: false, preview_path: '', video_path: 'assets/avatar/making.mp4' }],
+      },
+    })
+    avatarThumbnail.mockResolvedValue(new Blob(['p'], { type: 'image/png' }))
+    avatarVideo.mockResolvedValue(new Blob(['v'], { type: 'video/mp4' }))
+    const wrapper = mount(AgentAvatar, { props: { agentId: 1, name: 'Muse' } })
+    await flushPromises()
+    await wrapper.setProps({ agentStatus: 'working', agentStep: '正在生成图片/视频中...' })
+    await flushPromises()
+    expect(avatarThumbnail).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
 })
