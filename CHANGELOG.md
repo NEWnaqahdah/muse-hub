@@ -25,6 +25,7 @@
 - 头像场景切换不再先清空再加载：新视频就绪前保留上一帧，`AgentAvatar` 视频补上 `poster` 缩略图，消除切换时的一瞬白屏。
 - 头像切换补丁再修：`AvatarIdentityCard` 主头像也不在加载前清空旧视频；`AgentAvatar` 同一缩略图不再重取、重设 `poster`；视频加同图背景兜底。
 - 虚拟头像场景联动：按 agent `status` / `current_step` / `progress` 选择 `status.working`、`status.making_something`、`status.waking`、`status.milestone_level_up` 动画，生图/视频/截图时不再只播 idle。
+- Muse 账号生态只读面板：`GET /api/agents/{agent_id}/muse/ecosystem` 聚合 identity / wallet / announcements / onboarding（state/questions/tasks/variants/identity）/ feed prompt，按分区容错；原生能力新增「生态」tab。
 
 ### 修复
 - 对话增量流按消息隔离，连续回复不再拼接，订阅句柄在异常、取消或超时后释放。

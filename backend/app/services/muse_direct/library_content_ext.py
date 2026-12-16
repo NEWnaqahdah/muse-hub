@@ -213,3 +213,48 @@ def artifacts_slides_rebuild(agent, artifact_ref: str) -> dict:
             "artifacts.slides.rebuild", body={"artifact_ref": artifact_ref}, timeout=180
         )
     return _as_dict(raw)
+
+
+def identity(agent) -> dict:
+    """Read the account-level Muse identity."""
+    return _call(agent, "identity")
+
+
+def wallet(agent) -> dict:
+    """Read the account wallet payment methods."""
+    return _call(agent, "wallet.get")
+
+
+def announcements(agent) -> dict:
+    """Read account announcements (upstream may return null)."""
+    return _call(agent, "announcements.get")
+
+
+def onboarding_state(agent) -> dict:
+    """Read the onboarding state."""
+    return _call(agent, "onboarding.state")
+
+
+def onboarding_questions(agent) -> dict:
+    """Read the onboarding question cards."""
+    return _call(agent, "onboarding.questions")
+
+
+def onboarding_tasks(agent) -> dict:
+    """Read the onboarding starter task suggestions."""
+    return _call(agent, "onboarding.tasks")
+
+
+def onboarding_variants(agent) -> dict:
+    """Read the onboarding variant names."""
+    return _call(agent, "onboarding.variants")
+
+
+def onboarding_identity(agent) -> dict:
+    """Read onboarding name/vibe/avatar options (very large upstream payload)."""
+    return _call(agent, "onboarding.identity")
+
+
+def feed_prompt_get(agent) -> dict:
+    """Read the current feed prompt."""
+    return _call(agent, "feed.prompt.get")

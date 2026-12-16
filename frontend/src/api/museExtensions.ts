@@ -140,4 +140,6 @@ export const museExtensionsApi = {
     apiRequest<JsonRecord>(`${prefix(agentId)}/spaces/${encodeURIComponent(slug)}/debug/invocations`),
   publishSpaceTemplate: (agentId: number, slug: string, confirm: boolean) =>
     post<JsonRecord>(`${prefix(agentId)}/spaces/${encodeURIComponent(slug)}/share/template/publish`, { confirm }),
+
+  ecosystemOverview: (agentId: number) => apiRequest<JsonRecord>(`${prefix(agentId)}/ecosystem`),
 }

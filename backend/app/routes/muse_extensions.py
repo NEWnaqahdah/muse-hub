@@ -12,6 +12,7 @@ from app.core.db import get_db
 from app.routes.deps import require_admin
 from app.schemas.common import Data
 from app.services import library_content_ext_service as content_service
+from app.services import muse_ecosystem_service as ecosystem_service
 from app.services import session_node_ext_service as node_service
 
 router = APIRouter(prefix="/api", tags=["muse-extensions"], dependencies=[Depends(require_admin)])
@@ -431,3 +432,9 @@ async def muse_artifacts_slides_rebuild(agent_id: int, body: SlidesRebuildReques
     """重建一个 artifact 的幻灯片（artifacts.slides.rebuild，需 confirm=true）。"""
     data = await content_service.artifacts_slides_rebuild(db, agent_id, body.artifact_ref, body.confirm)
     return {"data": data}
+
+
+@router.get("/agents/{agent_id}/muse/ecosystem", response_model=Data[dict])
+async def muse_ecosystem_overview(agent_id: int, db: Session = Depends(get_db)) -> dict:
+    """读取 Muse 账号生态只读快照（身份 / 钱包 / 公告 / 引导 / 信息流提示词）。"""
+    return {"data": await ecosystem_service.ecosystem_overview(db, agent_id)}

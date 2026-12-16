@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import type { Component } from 'vue'
-import { AlertTriangle, Bot, Boxes, Cpu, Download, Loader2, RefreshCw, ShieldCheck, Sparkles, X } from 'lucide-vue-next'
+import { AlertTriangle, Bot, Boxes, Cpu, Download, Globe2, Loader2, RefreshCw, ShieldCheck, Sparkles, X } from 'lucide-vue-next'
 import { ApiError } from '@/api/client'
 import { downloadSpaceHtml, fleetControlApi, type FleetOverview, type FleetSkill } from '@/api/fleetControl'
 import type { AgentOut } from '@/types/muse'
@@ -18,18 +18,19 @@ const FleetSecurityTab = defineAsyncComponent(() => import('./FleetSecurityTab.v
 const SubagentsStatusPane = defineAsyncComponent(() => import('./SubagentsStatusPane.vue'))
 const BrowserTaskPane = defineAsyncComponent(() => import('@/components/vm/BrowserTaskPane.vue'))
 const FeedPodcastsModal = defineAsyncComponent(() => import('./FeedPodcastsModal.vue'))
+const MuseEcosystemPanel = defineAsyncComponent(() => import('./MuseEcosystemPanel.vue'))
 const props = defineProps<{ open: boolean; agents: AgentOut[]; initialAgentId?: number | null }>()
 const emit = defineEmits<{
   (e: 'close'): void
   (e: 'toast', payload: { text: string; tone: 'info' | 'success' | 'error' }): void
 }>()
-type TabKey = 'model' | 'skills' | 'connectors' | 'security' | 'spaces' | 'device' | 'native'
+type TabKey = 'model' | 'skills' | 'connectors' | 'security' | 'spaces' | 'device' | 'native' | 'ecosystem'
 type SectionKey = 'model' | 'skills' | 'connectors' | 'egress' | 'spaces'
 const tabs: Array<{ key: TabKey; label: string; icon: Component }> = [
   { key: 'model', label: '模型', icon: Bot }, { key: 'skills', label: '技能', icon: Sparkles },
   { key: 'connectors', label: '连接器', icon: Sparkles }, { key: 'security', label: '安全审计', icon: ShieldCheck },
   { key: 'spaces', label: 'Spaces', icon: Boxes }, { key: 'device', label: '设备与音色', icon: Cpu },
-  { key: 'native', label: '原生能力', icon: ShieldCheck },
+  { key: 'native', label: '原生能力', icon: ShieldCheck }, { key: 'ecosystem', label: '生态', icon: Globe2 },
 ]
 const directAgents = computed(() => props.agents.filter((a) => a.transport === 'muse_direct' && a.has_muse_cookie))
 const selectedId = ref<number | null>(null)
@@ -255,6 +256,10 @@ watch(selectedId, (next, prev) => {
           <button v-if="selectedId" type="button" class="inline-flex h-10 items-center gap-1 rounded-lg border border-[#EAEAEF] px-3 text-[12px] text-[#52525B] hover:border-[#18181B] dark:border-[#34343C] dark:text-[#C9CDD4]" @click="feedOpen = true">信息流与播客</button>
           <FeedPodcastsModal v-if="selectedId && feedOpen" :agent-id="selectedId" :open="feedOpen" @close="feedOpen = false" />
           <p v-else class="py-6 text-center text-[12px] text-[#8A8A93]">先选择一个直连 Muse 的 Agent</p>
+        </section>
+
+        <section v-else-if="tab === 'ecosystem'" class="space-y-3">
+          <MuseEcosystemPanel v-if="selectedId" :key="selectedId" :agent-id="selectedId" />
         </section>
 
         <section v-else class="space-y-2">
